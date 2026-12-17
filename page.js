@@ -1,24 +1,66 @@
 "use strict";
-// Класс js ставит сам скрипт: не загрузился, и всё видно без анимаций.
-document.documentElement.classList.add("js");
+// Выполняется в head. Браузер без скриптов сам подгружает обычные img и открывает mp4 по ссылке.
 const $ = (s, r = document) => [...r.querySelectorAll(s)];
+const canObserve = typeof IntersectionObserver === "function";
+if (canObserve) {
+  const posters = new IntersectionObserver((list) => list.forEach(({ target, isIntersecting }) => {
+    if (!isIntersecting) return;
+    $(".poster", target)[0].classList.add("near");
+    posters.unobserve(target);
+  }), { rootMargin: "240px 0px" });
+  document.addEventListener("DOMContentLoaded", () => $(".card .scr").forEach(s => posters.observe(s)));
+  document.documentElement.classList.add("lazy-posters");
+}
+
+document.addEventListener("DOMContentLoaded", () => {
 const cards = $(".card");
-const still = matchMedia("(prefers-reduced-motion:reduce)").matches || navigator.connection?.saveData;
-
-// Беззвучные петли: грузятся и играют, только пока карточка на экране.
-const loops = new IntersectionObserver((list) => list.forEach(({ target, isIntersecting }) => {
-  if (!isIntersecting) return target.pause();
-  if (!target.src) target.src = target.dataset.src;
-  if (!player.open) target.play().catch(() => {});
-}), { rootMargin: "120px 0px" });
 const player = $(".player")[0];
-if (!still) $(".card video").forEach((v) => loops.observe(v));
+const motion = matchMedia("(prefers-reduced-motion:reduce)");
+const connection = navigator.connection;
+const wide = matchMedia("(min-width:820px)");
+const still = motion.matches || connection?.saveData;
 
-// Крупные слова наводятся на резкость.
-const seen = new IntersectionObserver((list) => list.forEach((e) => {
-  if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); }
-}), { threshold: 0.25 });
-$(".focus").forEach((el) => seen.observe(el));
+// Показ обложек не зависит от автозапуска. Из видимых выбираем самые открытые.
+const visible = new Map(), active = new Set();
+function syncLoops() {
+  const slow = connection?.saveData || /^(slow-)?[23]g$/.test(connection?.effectiveType);
+  const stop = document.hidden || player.open || motion.matches || slow;
+  const next = stop ? [] : [...visible].sort((a,b) => b[1] - a[1])
+    .slice(0, wide.matches ? 2 : 1).map(([v]) => v);
+  for (const v of active) {
+    if (next.includes(v)) continue;
+    active.delete(v);
+    v.pause();
+    v.classList.remove("playing");
+  }
+  for (const v of next) {
+    if (active.has(v)) continue;
+    active.add(v);
+    if (!v.src) v.src = v.dataset.src;
+    v.muted = true;
+    v.play()?.catch(() => v.classList.remove("playing"));
+  }
+}
+if (canObserve) {
+  const loops = new IntersectionObserver((list) => {
+    for (const {target, isIntersecting, intersectionRatio} of list) {
+      if (isIntersecting && intersectionRatio >= .15) visible.set(target, intersectionRatio);
+      else visible.delete(target);
+    }
+    syncLoops();
+  }, { threshold: [0, .15, .4, .65, .9, 1] });
+  $(".card video").forEach(v => {
+    v.addEventListener("playing", () => {
+      if (!active.has(v)) return v.pause();
+      v.classList.add("playing");
+    });
+    for (const event of ["pause", "error", "emptied"])
+      v.addEventListener(event, () => v.classList.remove("playing"));
+    loops.observe(v);
+  });
+  document.addEventListener("visibilitychange", syncLoops);
+  for (const source of [motion, wide, connection]) source?.addEventListener?.("change", syncLoops);
+}
 
 // Проигрыватель со звуком. «Назад» на телефоне закрывает его, а не страницу.
 const film = $("video", player)[0];
@@ -28,19 +70,20 @@ let now = 0;
 function show(n) {
   now = (n + cards.length) % cards.length;
   const c = cards[now];
-  film.poster = $("video", c)[0].poster;
+  film.poster = $(".poster", c)[0].src;
   film.src = c.href;
   title.textContent = c.dataset.title;
   note.textContent = c.dataset.note;
   want.href = "https://t.me/byenech?text=" + encodeURIComponent(`здравствуйте! посмотрел ваш пример «${c.dataset.title}», хочу такой ролик. `);
-  film.play().catch(() => {});
+  film.muted = false;
+  film.play()?.catch(() => {});
 }
 cards.forEach((c, n) => c.addEventListener("click", (e) => {
-  if (e.metaKey || e.ctrlKey) return;
-  e.preventDefault();
-  $(".card video").forEach((v) => v.pause());
+  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || !player.showModal) return;
   player.showModal();
-  history.pushState({ film: 1 }, "");
+  e.preventDefault();
+  syncLoops();
+  try { history.pushState({ film: 1 }, ""); } catch { /* Встроенный просмотрщик может запретить историю. */ }
   show(n);
 }));
 $(".nx", player)[0].addEventListener("click", () => show(now + 1));
@@ -48,7 +91,7 @@ $(".x", player)[0].addEventListener("click", () => player.close());
 player.addEventListener("close", () => {
   film.pause(); film.removeAttribute("src"); film.load();
   if (history.state?.film) history.back();
-  if (!still) $(".card video").forEach((v) => { loops.unobserve(v); loops.observe(v); });
+  syncLoops();
 });
 addEventListener("popstate", () => { if (player.open) player.close(); });
 
@@ -58,7 +101,6 @@ const spyIds = ["brand", "expert", "crew", "prices", "extra"];
 let lastY = scrollY;
 const spyLinks = $("[data-spy]");
 const cast = $(".cast img");
-const wide = matchMedia("(min-width:820px)");
 let ticking = false;
 function onScroll() {
   ticking = false;
@@ -112,6 +154,11 @@ function count(el) {
   const step = (t) => { const k = Math.min(1, (t - t0) / dur); el.textContent = fmt(to * (1 - Math.pow(1 - k, 3)), dec); if (k < 1) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
+if (canObserve && !still) {
+const seen = new IntersectionObserver((list) => list.forEach((e) => {
+  if (e.isIntersecting) { e.target.classList.add("in"); seen.unobserve(e.target); }
+}), { threshold: 0.25 });
+$(".focus").forEach((el) => seen.observe(el));
 const reveal = new IntersectionObserver((list) => list.forEach((e) => {
   if (!e.isIntersecting) return;
   e.target.classList.add("in");
@@ -119,3 +166,9 @@ const reveal = new IntersectionObserver((list) => list.forEach((e) => {
   reveal.unobserve(e.target);
 }), { threshold: 0, rootMargin: "0px 0px -8% 0px" });
 $(".rv, .chap, .big, .num").forEach((el) => reveal.observe(el));
+} else {
+  $(".focus, .rv, .chap, .big, .num").forEach(el => el.classList.add("in"));
+}
+// Скрывающие элементы стили включаем только после инициализации обработчиков.
+document.documentElement.classList.add("js");
+});

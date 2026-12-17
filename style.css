@@ -1,6 +1,6 @@
 @font-face{font-family:IT;src:url(fonts/inter-tight-cyrillic.woff2) format("woff2");font-weight:100 900;unicode-range:U+0400-052F,U+2116;font-display:swap}
 @font-face{font-family:IT;src:url(fonts/inter-tight-latin.woff2) format("woff2");font-weight:100 900;unicode-range:U+0000-02FF,U+2000-206F,U+20A0-20CF,U+2190-21FF,U+2200-22FF;font-display:swap}
-@font-face{font-family:Vibes;src:url(fonts/good-vibes.ttf);font-display:swap}
+@font-face{font-family:Vibes;src:url(fonts/good-vibes.woff2) format('woff2');font-display:swap}
 :root{--ink:#100e0f;--bone:#ece4d8;--bordo:#7e1628;--red:#c3223a;--navy:#18213b;--gray:#b5ada2;--pad:clamp(18px,4vw,64px)}
 *{box-sizing:border-box;margin:0}
 html{background:var(--ink);scroll-behavior:smooth;-webkit-text-size-adjust:100%}
@@ -35,10 +35,13 @@ h1 span{display:block;margin-left:var(--pad)}
 /* карточка ролика */
 .card{display:block;text-decoration:none;min-width:0}
 .scr{position:relative;display:block;aspect-ratio:9/16;background:#000;overflow:hidden}
-.scr video{width:100%;height:100%;object-fit:cover;transition:scale .5s cubic-bezier(.2,.7,.2,1)}
+.scr video,.scr .poster{width:100%;height:100%;object-fit:cover;transition:scale .5s cubic-bezier(.2,.7,.2,1)}
+.scr .poster{position:absolute;inset:0;pointer-events:none}
+.lazy-posters .scr .poster:not(.near){display:none}
+.scr video.playing+.poster{visibility:hidden}
 .scr i{position:absolute;left:0;bottom:0;width:52px;height:52px;background:var(--red);transition:width .25s}
 .scr i::after{content:"";position:absolute;left:20px;top:17px;border:solid transparent;border-width:9px 0 9px 15px;border-left-color:#fff}
-.card:hover .scr video{scale:1.04}
+.card:hover .scr video,.card:hover .scr .poster{scale:1.04}
 .card:hover .scr i{width:76px}
 .card b{display:block;margin-top:10px;font-weight:800;font-size:17px;line-height:1.2;letter-spacing:-.01em}
 .nt{display:block;font-size:15px;line-height:1.35;opacity:.8}
@@ -494,6 +497,7 @@ dd{margin:0;font-weight:900;font-size:26px;letter-spacing:-.03em;white-space:now
 .tabs-pill{position:absolute;top:5px;bottom:5px;left:5px;width:calc(50% - 5px);border-radius:99px;background:var(--bone);transition:translate .45s cubic-bezier(.7,0,.2,1)}
 .tabs[data-on=expert] .tabs-pill{translate:100% 0}
 .pane[hidden]{display:none}
+[data-only=brand] #p-expert,[data-only=expert] #p-brand{display:none}
 .js .pane:not([hidden]){animation:pane .5s cubic-bezier(.2,.8,.2,1)}
 @keyframes pane{from{opacity:0;translate:0 14px}}
 .pane+.pane{margin-top:70px}
@@ -900,3 +904,6 @@ dd{margin:0;font-weight:900;font-size:26px;letter-spacing:-.03em;white-space:now
  .three .plan h3{font-size:4.5vw}
  .three .plan .btn{padding-inline:14px}
 }
+
+/* Касание превью открывает ссылку карточки даже без JavaScript. */
+.scr video{pointer-events:none}
