@@ -58,6 +58,7 @@ const spyIds = ["brand", "expert", "crew", "prices", "extra"];
 let lastY = scrollY;
 const spyLinks = $("[data-spy]");
 const cast = $(".cast img");
+const wide = matchMedia("(min-width:820px)");
 let ticking = false;
 function onScroll() {
   ticking = false;
@@ -71,9 +72,13 @@ function onScroll() {
   let cur = "";
   for (const id of spyIds) { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top < h * 0.4) cur = id; }
   spyLinks.forEach((a) => a.classList.toggle("on", a.dataset.spy === cur || (cur === "extra" && a.dataset.spy === "prices" && a.closest(".dock"))));
-  if (!still && y < h * 1.2) cast.forEach((img, i) => { img.style.transform = `translateY(${(y * [0.12, 0.2, 0.08][i]).toFixed(1)}px)`; });
+  if (!still && wide.matches && y < h * 1.2) cast.forEach((img, i) => { img.style.transform = `translateY(${(y * [0.12, 0.2, 0.08][i]).toFixed(1)}px)`; });
 }
 addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(onScroll); } }, { passive: true });
+addEventListener("resize", () => {
+  if (!wide.matches) cast.forEach(img => img.style.removeProperty("transform"));
+  onScroll();
+});
 onScroll();
 
 // Вкладки цен: бренд или эксперт. Ссылки «Цены для …» сразу открывают нужную.
